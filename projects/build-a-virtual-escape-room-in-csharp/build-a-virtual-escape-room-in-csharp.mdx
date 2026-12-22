@@ -1,0 +1,559 @@
+---
+title: Build a Virtual Escape Room in C#
+author: Julien Kris
+uid: Jps14SaCwqgdbbnYvoMpvMKv92P2
+datePublished: 2026-12-22
+published: live
+description: Learn how to make a text-based escape room from scratch. Explore mysterious rooms, collect hidden items, and crack the code to unlock the exit.
+header: 
+bannerImage: 
+readTime: 30
+prerequisites: none
+versions: 
+tags:
+  - intermediate
+  - c-sharp
+courses:
+  - c-sharp
+---
+
+## Introduction
+
+Before games had fancy graphics, they had words. Some of the very first computer games ever, like *Colossal Cave Adventure* (1976) and *Zork* (1977), were **text adventures**. The game tells you where you are, and you type what you want to do:
+
+```output
+> look
+A cluttered office. A painting of a smiling lady hangs crooked on the wall.
+  You see: candle
+  You see: painting
+Exits: library  hallway
+
+> take candle
+You picked up the candle.
+```
+
+These types of games don't have any sprites or complex game engines! They use simple logic like if/else statements and loops, which makes them a great way to practice C#!
+
+In this project tutorial, we’ll code a text-based escape room from scratch. You’ll explore a mysterious house, collect hidden items, and crack a code to unlock the exit. And we’ll draw every room with ASCII art (pictures made out of keyboard characters).
+
+<ImageZoom
+  src="PLACEHOLDER"
+  style={{ width: "80%", height: "auto" }}
+  alt="ascii escape room gameplay"
+/>
+
+If you can write an `if`/`else` statement and a loop, you’re ready!
+
+## ASCII Art in C#
+
+Here’s an ASCII candle:
+
+```output
+       (
+       )\
+       {_}
+      .-;-.
+     |'-=-'|
+     |     |
+     |     |
+     |     |
+     |     |
+jgs  '.___.'
+```
+
+To print it in C#, we need to store it in a string. But in a regular string, `\` is an escape character (like `\n` for a new line), and ASCII art is full of backslashes. So instead, we use a **verbatim string**, which starts with `@"`:
+
+```csharp
+public const string Candle = @"
+       (
+       )\
+       {_}
+      .-;-.
+     |'-=-'|
+     |     |
+     |     |
+     |     |
+     |     |
+jgs  '.___.'";
+```
+
+A verbatim string keeps every space, backslash, and line break exactly how you typed it. The one gotcha: if your art has a `"` in it, you have to type it twice (`""`).
+
+You don’t have to draw everything yourself, either! All the art in this project comes from the [ASCII Art Archive](https://www.asciiart.eu). See the `jgs` in the corner? That’s the artist’s signature (Joan G. Stark), so always keep the initials on when you borrow art.
+
+## Setup
+
+We’ll code right in the browser with [Codédex Builds](https://www.codedex.io/builds), so no need to install anything.
+
+Create a new **C#** Build and paste in the [starter code](PLACEHOLDER). It looks like this, plus an `Art` class at the bottom that holds all of the game’s ASCII art:
+
+```cs
+using System;
+using System.Collections.Generic;
+
+class Program
+{
+    static void Main()
+    {
+        Console.WriteLine(Art.Title);
+        Console.WriteLine(Art.Key);
+        Console.WriteLine("You wake up locked inside a strange house...");
+        Console.WriteLine("Type 'look' to look around, or 'quit' to give up.");
+
+        bool playing = true;
+        while (playing)
+        {
+            Console.Write("\n> ");
+            string input = Console.ReadLine();
+            if (input == null) break;
+            input = input.Trim().ToLower();
+
+            if (input == "look")
+            {
+                Console.WriteLine(Art.Desk);
+                Console.WriteLine("A cluttered office. There's no way out... yet.");
+            }
+            else if (input == "quit")
+            {
+                Console.WriteLine("You sit down and wait to be rescued. Game over!");
+                playing = false;
+            }
+            else
+            {
+                Console.WriteLine("Hmm, I don't understand that.");
+            }
+        }
+    }
+}
+```
+
+- `Art.Title` grabs the `Title` string from the `Art` class.
+- `while (playing)` is our game loop. It keeps asking "what do you do?" until `playing` is `false`.
+- `Console.ReadLine()` waits for the player to type something and hit Enter.
+- `input.Trim().ToLower()` cleans up the input so `"  LOOK "` still counts as `"look"`.
+
+Hit **Run** and type `look`:
+
+<ImageZoom
+  src="PLACEHOLDER"
+  style={{ width: "80%", height: "auto" }}
+  alt="starter code running with title screen and desk"
+/>
+
+We’ll write the rest of the game above the `Art` class so it doesn’t get buried in art.
+
+## Rooms
+
+Right now, the desk is hard-coded into the `look` command. Let’s turn rooms into objects so we can have as many as we want.
+
+Add a `Room` class above `class Program`:
+
+```cs
+class Room
+{
+    public string Name;
+    public string Description;
+    public string Art;
+    public List<Room> Exits = new List<Room>();
+
+    public Room(string name, string description, string art)
+    {
+        Name = name;
+        Description = description;
+        Art = art;
+    }
+}
+```
+
+- The class is a blueprint for every room: a name, a description, and some art.
+- `Exits` is a list of other rooms you can walk to.
+- The constructor (`public Room(...)`) runs whenever we make a new room.
+
+Inside `class Program`, add a variable to keep track of where the player is:
+
+```cs
+static Room currentRoom;
+```
+
+Then build the house at the top of `Main()`:
+
+```cs
+Room study = new Room("study",
+    "A cluttered office. A painting of a smiling lady hangs crooked on the wall.",
+    Art.Desk);
+
+Room library = new Room("library",
+    "Shelves of books tower over you.",
+    Art.Bookshelf);
+
+study.Exits.Add(library);
+library.Exits.Add(study);
+
+currentRoom = study;
+```
+
+We add an exit both ways, otherwise it’s a one-way door!
+
+To understand commands like `go library`, we need to split the input into words. Inside the loop, right after `input.Trim().ToLower()`, add:
+
+```cs
+string[] words = input.Split(' ');
+string command = words[0];
+string target = "";
+if (words.Length > 1) target = words[1];
+```
+
+So `"go library"` becomes `command = "go"` and `target = "library"`.
+
+Then swap `input` for `command` in the `if`/`else` chain, and add a `go` command:
+
+```cs
+if (command == "look")
+{
+    Look();
+}
+else if (command == "go")
+{
+    Go(target);
+}
+```
+
+Now let’s write those two methods, below `Main()`:
+
+```cs
+static void Look()
+{
+    Console.WriteLine(currentRoom.Art);
+    Console.WriteLine(currentRoom.Description);
+
+    Console.Write("Exits: ");
+    foreach (Room exit in currentRoom.Exits)
+    {
+        Console.Write(exit.Name + "  ");
+    }
+    Console.WriteLine();
+}
+
+static void Go(string roomName)
+{
+    foreach (Room exit in currentRoom.Exits)
+    {
+        if (exit.Name == roomName)
+        {
+            currentRoom = exit;
+            Look();
+            return;
+        }
+    }
+    Console.WriteLine("You can't go there.");
+}
+```
+
+- `Look()` prints the current room’s art, description, and exits.
+- `Go()` loops through the exits. If one matches, the player moves there and looks around.
+
+Call `Look()` once right before the loop starts too, so the player sees the study when the game begins. Then run it and type `go library`!
+
+<ImageZoom
+  src="PLACEHOLDER"
+  style={{ width: "80%", height: "auto" }}
+  alt="library bookshelf ascii art"
+/>
+
+## Items
+
+What’s an escape room without stuff to find? Items work just like rooms. Add an `Item` class above `class Room`:
+
+```cs
+class Item
+{
+    public string Name;
+    public string Description;
+    public string Art;
+
+    public Item(string name, string description, string art)
+    {
+        Name = name;
+        Description = description;
+        Art = art;
+    }
+}
+```
+
+Give each room a list of items by adding this inside `class Room`:
+
+```cs
+public List<Item> Items = new List<Item>();
+```
+
+Then hide some items in `Main()`:
+
+```cs
+study.Items.Add(new Item("candle",
+    "A tall candle, already lit.",
+    Art.Candle));
+
+study.Items.Add(new Item("painting",
+    "You lift the frame. Scratched on the back:  _ _ 9 1",
+    Art.MonaLisa));
+
+library.Items.Add(new Item("book",
+    "A torn note is tucked between the pages. It reads:  7 3 _ _",
+    Art.Storybook));
+```
+
+Psst... the clues for the secret code are in the descriptions. 👀
+
+In `Look()`, right after printing the description, list what’s in the room:
+
+```cs
+foreach (Item item in currentRoom.Items)
+{
+    Console.WriteLine("  You see: " + item.Name);
+}
+```
+
+Now for the backpack. Add an `inventory` list inside `class Program`:
+
+```cs
+static List<Item> inventory = new List<Item>();
+```
+
+We’ll be searching lists for items a lot, so let’s make a helper method:
+
+```cs
+static Item FindItem(List<Item> items, string name)
+{
+    foreach (Item item in items)
+    {
+        if (item.Name == name) return item;
+    }
+    return null;
+}
+```
+
+It gives back the item if it finds it, or `null` (aka nothing) if it doesn’t.
+
+Now we can write `Take()` and `Examine()`:
+
+```cs
+static void Take(string itemName)
+{
+    Item item = FindItem(currentRoom.Items, itemName);
+    if (item == null)
+    {
+        Console.WriteLine("There's no " + itemName + " here.");
+    }
+    else if (item.Name == "painting")
+    {
+        Console.WriteLine("It's bolted to the wall. Maybe examine it?");
+    }
+    else
+    {
+        currentRoom.Items.Remove(item);
+        inventory.Add(item);
+        Console.WriteLine("You picked up the " + item.Name + ".");
+    }
+}
+
+static void Examine(string itemName)
+{
+    Item item = FindItem(currentRoom.Items, itemName);
+    if (item == null) item = FindItem(inventory, itemName);
+
+    if (item == null)
+    {
+        Console.WriteLine("You don't see that.");
+        return;
+    }
+    Console.WriteLine(item.Art);
+    Console.WriteLine(item.Description);
+}
+```
+
+- Taking an item removes it from the room’s list and adds it to yours.
+- Examining checks the room first, then your backpack, and shows the item’s art and description.
+
+Add `take` and `examine` to the `if`/`else` chain, then try `examine painting`:
+
+<ImageZoom
+  src="PLACEHOLDER"
+  style={{ width: "50%", height: "auto" }}
+  alt="mona lisa painting ascii art with clue"
+/>
+
+## The Dark Library
+
+Right now, you can walk into the library and grab the book right away. Too easy! Let’s make the library pitch black until you have the candle.
+
+Add two fields to `class Room`:
+
+```cs
+public bool IsDark;
+public string DarkArt;
+```
+
+Make the library dark in `Main()`:
+
+```cs
+library.IsDark = true;
+library.DarkArt = Art.Eyes;
+```
+
+Then add a method that checks if the player can see:
+
+```cs
+static bool CanSee()
+{
+    if (!currentRoom.IsDark) return true;
+    return FindItem(inventory, "candle") != null;
+}
+```
+
+If the room isn’t dark, you can see. If it is, you can only see if there’s a candle in your backpack.
+
+Now update `Look()` to pick which art to show:
+
+```cs
+if (CanSee())
+{
+    Console.WriteLine(currentRoom.Art);
+    Console.WriteLine(currentRoom.Description);
+    foreach (Item item in currentRoom.Items)
+    {
+        Console.WriteLine("  You see: " + item.Name);
+    }
+}
+else
+{
+    Console.WriteLine(currentRoom.DarkArt);
+    Console.WriteLine("It's pitch black... and something is watching you.");
+}
+```
+
+Same room, two totally different pictures:
+
+<ImageZoom
+  src="PLACEHOLDER"
+  style={{ width: "80%", height: "auto" }}
+  alt="dark library eyes changing to lit bookshelf"
+/>
+
+To stop players from grabbing stuff in the dark, add this to the top of `Take()`:
+
+```cs
+if (!CanSee())
+{
+    Console.WriteLine("You fumble around in the dark. Nothing.");
+    return;
+}
+```
+
+## Escape!
+
+Last room! Create the hallway in `Main()` and connect it to the study:
+
+```cs
+Room hallway = new Room("hallway",
+    "A long hallway. At the very end: a door with a glowing keypad.",
+    Art.Hallway);
+
+study.Exits.Add(hallway);
+hallway.Exits.Add(study);
+```
+
+Inside `class Program`, add the secret code, and move `playing` up here too:
+
+```cs
+static bool playing = true;
+const string SecretCode = "7391";
+```
+
+Make sure to delete the old `bool playing = true;` line in `Main()`! The keypad needs to be able to end the game, and it can’t reach a variable that lives inside `Main()`.
+
+Now for the keypad:
+
+```cs
+static void EnterCode(string code)
+{
+    if (currentRoom.Name != "hallway")
+    {
+        Console.WriteLine("There's no keypad here.");
+    }
+    else if (code == SecretCode)
+    {
+        Console.WriteLine(Art.Sparks);
+        Console.WriteLine("*CLICK* The door swings open... YOU ESCAPED!");
+        playing = false;
+    }
+    else
+    {
+        Console.WriteLine("BZZT! Wrong code.");
+    }
+}
+```
+
+Add `enter` to the `if`/`else` chain, and you’ve got yourself a whole escape room! Find both halves of the code, head to the hallway, and type `enter` + the code:
+
+<ImageZoom
+  src="PLACEHOLDER"
+  style={{ width: "80%", height: "auto" }}
+  alt="fireworks ascii art and you escaped message"
+/>
+
+Here’s the [final code](PLACEHOLDER) if you want to compare.
+
+## Bonus Challenge: Add a Move Limit
+
+Real escape rooms have a timer, so let’s give the player a limited number of moves.
+
+Add a counter inside `class Program`:
+
+```cs
+static int movesLeft = 20;
+```
+
+Then at the very bottom of the `while` loop, after the `if`/`else` chain:
+
+```cs
+movesLeft--;
+if (playing && movesLeft == 0)
+{
+    Console.WriteLine(Art.Eyes);
+    Console.WriteLine("Time's up! The lights go out for good. GAME OVER.");
+    playing = false;
+}
+else if (playing && movesLeft <= 5)
+{
+    Console.WriteLine("(" + movesLeft + " moves left...)");
+}
+```
+
+Every command uses up a move, and you get a warning when you’re down to 5. Can you escape in 20?
+
+Some other ideas to keep building:
+
+- Add a new room with art from the [ASCII Art Archive](https://www.asciiart.eu)
+- Lock a door until the player finds a key
+- Use `new Random()` to make a different secret code every game
+
+## Conclusion
+
+Congrats! You just built an escape room in C#. 🔐
+
+Now you know how to:
+
+- Print ASCII art with verbatim strings
+- Use classes, objects, and lists to build rooms and items
+- Write a game loop that understands commands
+
+Share your escape room in the Codédex Discord, we’d love to see it!
+
+### More Resources
+
+- [ASCII Art Archive](https://www.asciiart.eu)
+- [Text to ASCII Art Generator](https://patorjk.com/software/taag/)
+- [Verbatim strings in C#](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/tokens/verbatim)
+
+*ASCII art by Joan G. Stark (jgs), Hayley Jane Wakenshaw (hjw), Harry Mason, and Felix Lee.*
+
